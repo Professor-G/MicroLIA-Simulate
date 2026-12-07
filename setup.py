@@ -8,7 +8,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="MicroLIA-Simulate",
-    version="0.1.5",
+    version="0.2.0",
     description="A standalone simulation engine for the MicroLIA framework, designed as a lightweight sister package for generating synthetic astronomical datasets.",
     author="Daniel Godines",
     author_email="dan@gmail.com",
@@ -31,6 +31,7 @@ setup(
         'astropy',# Used for units and astro constants
         'matplotlib',
         'pyLIMA==1.9.8', # The core microlensing simulation engine
+        'lightcurvelynx==0.7.2',
         'astro-datalab>=2.22.1', # To query TRILEGAL 
     ],   
     python_requires='>=3.12',

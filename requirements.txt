@@ -4,4 +4,5 @@ scipy
 astropy
 matplotlib
 pyLIMA==1.9.8
+lightcurvelynx==0.7.2
 astro-datalab>=2.22.1
