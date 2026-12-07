@@ -8,10 +8,6 @@ Overview
 
 In this page we outline how MicroLIA-Simulate can be used to simulate Rubin-like lightcurves across the entire LSST footprint. 
 
-
-Rubin Simulations
-=================
-
 The ``MicroLIA_Sim.rubin`` module can be used to simulate individual classes at a given set of sky positions. The ``generate_parameters`` function is used to generate the event parameters and returns one row per event. The ``simulate_events`` function is then what takes that table and queries the OpSim using LightCurveLynx to simulate the observed lightcurves.
 
 Example 1
