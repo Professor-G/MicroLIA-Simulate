@@ -8,14 +8,14 @@ from setuptools import setup, find_packages
 
 setup(
     name="MicroLIA-Simulate",
-    version="0.2.0",
-    description="A standalone simulation engine for the MicroLIA framework, designed as a lightweight sister package for generating synthetic astronomical datasets.",
+    version="0.2.1",
+    description="A standalone simulation engine for the MicroLIA framework, designed as a lightweight package for generating synthetic astronomical datasets.",
     author="Daniel Godines",
-    author_email="dan@gmail.com",
+    author_email="danielgodinez123@gmail.com",
     url="https://github.com/Professor-G/MicroLIA-Simulate",
     license='GPL-3.0',    
     classifiers=[
-        'Development Status :: 4 - Beta',  # will change to '5 - Stable' after Meet's review
+        'Development Status :: 4 - Beta',  # will change to '5 - Stable' after review
         'Intended Audience :: Science/Research',
         'Topic :: Scientific/Engineering :: Astronomy',
         'Topic :: Scientific/Engineering :: Physics',
@@ -28,7 +28,7 @@ setup(
         'numpy',
         'pandas',
         'scipy', # Used for interpolation and optimization (for the root finding)
-        'astropy',# Used for units and astro constants
+        'astropy', # Used for units and astro constants
         'matplotlib',
         'pyLIMA==1.9.8', # The core microlensing simulation engine
         'lightcurvelynx==0.7.2',
