@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 from io import StringIO
 from pathlib import Path
 import numpy as np
@@ -12,7 +13,7 @@ BANDS = "ugrizy"
 
 def _lens_priors(pg, name, overrides):
     """
-    Build the generation configuration and priors for one lens class.
+    Function to build the generation configuration and priors for one lens class.
 
     Parameters
     ----------
@@ -48,7 +49,7 @@ def _lens_priors(pg, name, overrides):
     if unknown:
         raise ValueError(f"Unsupported {name} priors: {sorted(unknown)}")
     if "origin" in overrides:
-        raise ValueError("The historical binary simulator uses center_of_mass as its origin.")
+        raise ValueError("The binary lens simulator uses center_of_mass as its origin.")
     return config, priors | overrides
 
 
@@ -195,7 +196,7 @@ def load_opsim(path):
     Parameters
     ----------
     path : str or Path
-        Path to a Rubin baseline v5.3 SQLite database (versions before 5.3 are very different!)
+        Path to a Rubin baseline v5.3 SQLite database (Note that versions before 5.3 are quite different!)
 
     Returns
     -------
@@ -213,7 +214,7 @@ def load_opsim(path):
 
 def simulate_events(parameters, opsim, *, passband_dir=None, template_dir=None, seed=None):
     """
-    Simulate multiband light curves at the Rubin visits for each event.
+    Simulate multiband lightcurves at the Rubin visits for each event.
 
     Parameters
     ----------

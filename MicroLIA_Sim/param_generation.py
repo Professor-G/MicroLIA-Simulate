@@ -101,7 +101,7 @@ def query_trilegal_stars(
             SELECT ra, dec, mu0, pmracosd, pmdec, umag, gmag, rmag, imag, zmag, ymag, logl, logte, mass
             FROM lsst_sim.simdr2
             WHERE q3c_radial_query(ra, dec, {ra}, {dec}, {radius_deg})
-              AND mu0 < ({mu0_max})
+              AND (mu0 + 0.0) < ({mu0_max})
             LIMIT {int(limit)}
         """
     else:
@@ -109,7 +109,7 @@ def query_trilegal_stars(
             SELECT ra, dec, mu0, pmracosd, pmdec, umag, gmag, rmag, imag, zmag, ymag, logl, logte, mass
             FROM lsst_sim.simdr2
             WHERE q3c_radial_query(ra, dec, {ra}, {dec}, {radius_deg})
-              AND mu0 < ({mu0_max})
+              AND (mu0 + 0.0) < ({mu0_max})
             ORDER BY random()
             LIMIT {int(limit)}
         """
@@ -219,7 +219,7 @@ def generate_physical_pairs(
     dist = df_sorted["distance_pc"].to_numpy()
     N = len(df_sorted)
 
-    # Dark Matter Mode (Need source only)
+    # Dark Matter Lenses, special node still being fleshed out, in this case we need source only as kinematics priors need to be input
     if dark_matter_lens:
         min_source_idx = int(np.searchsorted(dist, min_dist_pc + offset_pc, side="right"))
         if min_source_idx >= N:
@@ -996,7 +996,7 @@ def default_priors(cfg: GenerationConfig) -> Dict[str, Prior]:
 
         NFW/BS priors (only if ``cfg.model_type`` in {"NFW", "BS"})
         - ``t_m`` : Uniform(0.1, 5.0)
-            Model-specific timescale parameter.
+            Model-specific size parameter.
     """
 
     pri: Dict[str, Prior] = {
@@ -1094,6 +1094,11 @@ def validate_priors(cfg: GenerationConfig, priors: Dict[str, Prior]) -> None:
         used.add("traj_angle_rad")
     if cfg.custom_blending:
         used.add("blend_g")
+
+    # To prevent warning when using the new blending-scaling methodology
+    if "blend_scale" in priors:
+        used.add("blend_scale")
+
     if cfg.model_type == "USBL":
         used.update(["q", "alpha", "origin"])
         if cfg.use_physical_s:
@@ -1151,7 +1156,7 @@ def is_in_footprint(ra: float, dec: float, timeout: int = 5) -> bool:
     """
     Quickly probe if a coordinate is within the LSST TRILEGAL footprint, using short timeout to avoid hanging on empty regions.
     """
-    probe_radius = 0.05 # Use a small radius just to quickly check if we hit a star
+    probe_radius = 0.05 # Using a small radius just to quickly check if there's a star
     
     query = f"""
         SELECT 1 
@@ -1427,17 +1432,55 @@ def generate_trilegal_event_table(
         true_blend_mags = {b: float(p[f"{b}_blend"]) for b in "ugrizy"}
 
         if cfg.custom_blending:
-            # prior-driven blend_g
-            bg = priors["blend_g"].sample(rng) if isinstance(priors["blend_g"], PerBandUniform) else draw_blend_g(rng)
-            baseline_total_mags = {b: float(true_source_mags[b] - 2.5 * np.log10(1.0 + bg[b])) for b in "ugrizy"}
+            # prior-driven blend ratio (g parameter)
+            bg = priors["blend_g"].sample(rng) if "blend_g" in priors else draw_blend_g(rng)
+            
+            baseline_total_mags = {}
+            bg_dict = {}  # For the blend_g values
 
-            event["blend_g"] = bg
+            for b in "ugrizy":
+                # Can now handle Uniform and PerBandUniform
+                g_val = bg[b] if isinstance(bg, dict) else bg
+                baseline_total_mags[b] = float(true_source_mags[b] - 2.5 * np.log10(1.0 + g_val))
+                bg_dict[b] = float(g_val)
+
+            event["blend_scale"] = None
+            event["blend_g"] = bg_dict
             event["source_mags"] = baseline_total_mags
             event["blend_mags"] = None
+
         else:
-            event["blend_g"] = None
-            event["source_mags"] = true_source_mags
-            event["blend_mags"] = true_blend_mags
+            if "blend_scale" in priors:
+                # Physically scale TRILEGAL fluxes for blending purposes 
+                f_b = float(priors["blend_scale"].sample(rng))
+                
+                baseline_total_mags = {}
+                effective_blend_g = {}
+
+                for b in "ugrizy":
+
+                    # Convert to flux
+                    F_source = 10 ** (-0.4 * true_source_mags[b])
+                    F_blend_raw = 10 ** (-0.4 * true_blend_mags[b])
+
+                    # Compute the baseline flux using the effective blend flux (scaled by random factor)
+                    F_blend_eff = f_b * F_blend_raw
+                    F_base = F_source + F_blend_eff
+                    baseline_total_mags[b] = float(-2.5 * np.log10(F_base))
+
+                    # Save the blend fraction g as the lightcurve simulations need this
+                    effective_blend_g[b] = float(F_blend_eff / F_source)
+
+                event["blend_scale"] = f_b
+                event["blend_g"] = effective_blend_g
+                event["source_mags"] = baseline_total_mags
+                event["blend_mags"] = None 
+            else:
+                # No blending 
+                event["blend_scale"] = None
+                event["blend_g"] = None
+                event["source_mags"] = true_source_mags
+                event["blend_mags"] = true_blend_mags
 
         # These are the model-specific priors
         if cfg.model_type == "USBL":

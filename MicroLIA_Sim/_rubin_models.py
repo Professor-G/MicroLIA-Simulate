@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 from functools import lru_cache
 from pathlib import Path
 
@@ -145,6 +146,16 @@ class SNANAPeriodicModel(BandfluxModel):
         flux_out = 10.0 ** (-0.4 * (mag_out - MAG_AB_ZP_NJY))
         return np.asarray(flux_out, dtype=np.float64)
 
+def burst_times(t0, mean_period, duration, event_id):
+    """Yield the burst epochs for one saved stochastic event."""
+    rng = np.random.default_rng(seed=event_id)
+    t = 59000.0 + t0
+    while t < 65000.0:
+        yield t
+        delta_t = rng.normal(mean_period, 0.25 * mean_period)
+        t += max(delta_t, duration + 0.1)
+
+
 class SNANAStochasticModel(BandfluxModel):
     def __init__(self, tbl: TableSampler, template_dir: Path, node_label="snana_stochastic"):
         """Register the event table's burst timing, template and photometry."""
@@ -208,18 +219,7 @@ class SNANAStochasticModel(BandfluxModel):
 
         flux_out = np.full(len(times), 10.0 ** (-0.4 * (baseline_mag - MAG_AB_ZP_NJY)), dtype=np.float64)
 
-        rng = np.random.default_rng(seed=event_id)
-
-        t_bursts = []
-        t = 59000.0 + t0
-
-        while t < 65000.0:
-            t_bursts.append(t)
-            delta_t = rng.normal(mean_period, 0.25 * mean_period)
-            delta_t = max(delta_t, duration + 0.1)
-            t += delta_t
-
-        for t_b in t_bursts:
+        for t_b in burst_times(t0, mean_period, duration, event_id):
             delta_t_obs = times - t_b
             active_mask = (delta_t_obs >= 0) & (delta_t_obs <= duration)
 
@@ -304,7 +304,6 @@ def build_model(frame, name, template_dir, rng):
             data["t0"] = rng.uniform(0., 365., n)
             data["amp_scale"] = rng.uniform(0.85, 1.15, n)
             data["template_name"] = rng.choice(files, n)
-            cls = SNANAStochasticModel
         else:
             data["amp_scale"] = rng.uniform(0.85, 1.15, n)
             data["template_name"] = rng.choice(files, n)
@@ -315,14 +314,13 @@ def build_model(frame, name, template_dir, rng):
                 periods.append(period)
                 epochs.append(rng.uniform(0., period))
             data.update(period=np.asarray(periods), t0=np.asarray(epochs))
-            cls = SNANAPeriodicModel
-        return cls(TableSampler(data, in_order=True, node_label="tbl"), folder, node_label="source")
+        return model_from_table(data, name, folder)
 
     if name == "CONSTANT":
         data.update({b + "mag": frame[b + "mag"].to_numpy() for b in BANDS})
-        return ConstantStar(TableSampler(data, in_order=True, node_label="tbl"))
+        return model_from_table(data, name)
 
-    # The native scaled-blend branch stores baseline magnitude and Fblend/Fsource.
+    # Store baseline magnitude and Fblend/Fsource.
     for b in BANDS:
         baseline = frame.source_mags.str[b].to_numpy(float)
         g = frame.blend_g.str[b].to_numpy(float)
@@ -332,26 +330,46 @@ def build_model(frame, name, template_dir, rng):
         with np.errstate(divide="ignore"):
             data["blend_" + b] = np.where(g > 0, src - 2.5 * np.log10(g), 99.)
         data["src_" + b] = src
-    model = name
+    for col in ("t0", *_lens_parameters(name).values()):
+        data[col] = frame[col].to_numpy(float)
+    return model_from_table(data, name)
+
+
+def _lens_parameters(name):
     params = {col: col for col in ("u0", "tE", "piEN", "piEE")}
     if name.startswith("USBL_"):
-        model = "USBL"
         params.update(mass_ratio="q", separation="s", alpha="alpha", rho="rho")
     elif name == "FFP":
-        model = "FSPLarge"
         params["rho"] = "rho"
+    elif name in ("NFW", "BS"):
+        params["t_m"] = "t_m"
+    return params
+
+
+def model_from_table(data, name, template_dir=None):
+    """Construct a Rubin model from its sampled table columns, without new event draws."""
+    table = TableSampler(data, in_order=True, node_label="tbl")
+    if name in VARIABLES:
+        if template_dir is None:
+            raise ValueError(f"Provide the directory containing the saved {name} template.")
+        cls = SNANAStochasticModel if name in ("DWARF_NOVA", "MDWARF_FLARE") else SNANAPeriodicModel
+        return cls(table, Path(template_dir).expanduser(), node_label="source")
+    if name == "CONSTANT":
+        return ConstantStar(table)
+
+    model = name
+    if name.startswith("USBL_"):
+        model = "USBL"
+    elif name == "FFP":
+        model = "FSPLarge"
     elif name in ("NFW", "BS"):
         from . import microlensing as ml
         ml.load_custom_extended_lens_tables()
         if not (ml.BS_LOADED if name == "BS" else ml.NFW_LOADED):
             raise RuntimeError(f"Could not load the packaged {name} mass table.")
         model = ml.BSmodel if name == "BS" else ml.NFWmodel
-        params["t_m"] = "t_m"
-    for col in ("t0", *params.values()):
-        data[col] = frame[col].to_numpy(float)
-    table = TableSampler(data, in_order=True, node_label="tbl")
     return PyLIMAWrapperModel(model, ra=table.ra, dec=table.dec, t0=table.t0,
                               source_mags={b: getattr(table, "src_" + b) for b in BANDS},
                               blend_mags={b: getattr(table, "blend_" + b) for b in BANDS},
-                              pylima_params={key: getattr(table, col) for key, col in params.items()},
+                              pylima_params={key: getattr(table, col) for key, col in _lens_parameters(name).items()},
                               parallax_model="Full", blend_flux_parameter="fblend", node_label="source")
