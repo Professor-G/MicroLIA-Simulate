@@ -177,7 +177,7 @@ PSPL example with custom lens mass prior
        query_limit=5000,
    )
 
-Sampling tE directly and deriving the lens mass
+Sampling tE directly (lens mass is derived)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 To reproduce specific timescale distributions (e.g., to match survey sensitivity) rather than a mass function, you can sample ``tE`` directly by enabling the ``sample_tE_directly`` argument. The simulation will invert the physics to find the required lens mass.
@@ -206,7 +206,7 @@ To reproduce specific timescale distributions (e.g., to match survey sensitivity
 
     # The output df["M_L"] column will now contain the derived masses!
 
-Using TRILEGAL catalog masses (No Mass Prior)
+Using TRILEGAL catalog masses (no mass prior)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 You can force the simulation to use the physical mass of the selected lens star from the catalog. In this case, you do not provide a ``lens_mass_solar`` prior.

@@ -1,6 +1,6 @@
 .. _TVS_Microlensing_Simulations:
 
-TVS Microlensing Simulations
+TVS Microlensing Group Simulations
 ==========================
 
 Overview
@@ -159,3 +159,65 @@ Periodic classes are ``DELTA_SCUTI``, ``RRAB``, ``RRC``,
 ``CEPHEID``, ``ECLIPSING_BINARIES`` and ``MIRA``. Repeating burst classes are
 ``DWARF_NOVA`` and ``MDWARF_FLARE``. For either class, template selection
 takes place in ``simulate_events``.
+
+
+Plotting saved lightcurves and templates
+----------------------------------------
+
+Microlensing lightcurve from a saved Parquet file
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each row in a saved simulation Parquet file contains one event. Pass the file directly to ``plot_lightcurve`` and select the event by its zero-based row position. The points show simulated Rubin measurements with their uncertainties, while the lines show the noiseless PSPL model evaluated from the saved event parameters, including parallax and blending.
+
+.. code-block:: python
+
+   import matplotlib.pyplot as plt
+   from MicroLIA_Sim.plotting import plot_lightcurve
+
+   plot_lightcurve(
+       "simulated_lightcurves.parquet", row=1909, view="both", bands="gri",
+       mjd_window=(62430, 62680), y_axis="flux",
+   )
+   plt.show()
+
+Use ``view="observed"`` for the measurements alone or ``view="model"`` for the
+model alone. Omit ``mjd_window`` to show the full observing span in MJD.
+
+RR Lyrae with its template overlaid
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When plotting variable star contaminants or other template-based events, we need to provide the path to where the templates are stored as this is needed to re-construct the model. In these cases set ``template_dir`` to the directory containing the parsed templates used for that class. This example below plots an RRab lightcurve. Once the simulated lightcurve file and path to the templates are provided, the ``plot_lightcurve`` function will automatically extract the necessary information, including the template filename, period, epoch, amplitude scale, and reference magnitude saved for the event. Setting ``phase=True`` folds the measurements and model onto one cycle.
+
+.. code-block:: python
+
+   from pathlib import Path
+
+   import matplotlib.pyplot as plt
+   import pandas as pd
+   from MicroLIA_Sim.plotting import plot_lightcurve
+
+   template_dir = Path("lsst_templates_txt/rrlyrae/RRab")
+   events = pd.read_parquet("lightcurves/RRAB/simulated_lightcurve.parquet")
+   event = events.iloc[0]
+
+   plot_lightcurve(
+       event, view="both", template_dir=template_dir,
+       bands="gri", y_axis="mag", phase=True,
+   )
+   plt.show()
+
+The original template by itself
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To inspect the exact template used above, read its filename from the event's
+saved parameters. ``plot_template`` displays the file's original band magnitudes
+against template time in days, before the event's amplitude and magnitude
+adjustments. If you already know the template path, pass it directly.
+
+.. code-block:: python
+
+   from MicroLIA_Sim.plotting import plot_template
+
+   template_path = template_dir / event["params"]["tbl.template_name"]
+   plot_template(template_path, bands="ri", y_axis="mag")
+   plt.show()
